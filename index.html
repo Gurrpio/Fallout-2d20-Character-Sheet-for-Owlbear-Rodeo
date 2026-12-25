@@ -24,6 +24,8 @@ table{width:100%;border-collapse:collapse}
 th{font-weight:normal;font-size:12px;color:var(--dim);text-align:left}
 td{padding:2px}
 .num{width:54px}
+.row .num{flex:none}
+textarea{resize:vertical}
 output{font-weight:bold;font-size:18px;color:var(--acc)}
 .row{display:flex;gap:4px;margin-bottom:4px}
 select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:4px;width:100%}
@@ -104,16 +106,22 @@ function skillRoll(s,label){
   roll('d20',label||s,Math.min(Math.max(parseInt(data.pool)||2,1),5),{tn:tn(s),crit:data['tag_'+s]?Number(data['sk_'+s])||0:0});
 }
 
+function perks(){
+  const rows=data.perks||(data.perks=[]);
+  return rows.map((r,i)=>`<div class="weapon"><div class="row"><input data-l="perks" data-i="${i}" data-j="0" placeholder="Perk or trait name" aria-label="Perk or trait name" value="${esc(r[0])}"><input class="num" data-l="perks" data-i="${i}" data-j="1" placeholder="Rank" aria-label="Rank" value="${esc(r[1])}"></div><textarea data-l="perks" data-i="${i}" data-j="2" rows="5" placeholder="What it does" aria-label="What it does">${esc(r[2])}</textarea><button data-del="perks" data-i="${i}">Remove</button></div>`).join('')+'<button data-add="perks">Add perk or trait</button>';
+}
+const pick=(k,label,opts)=>`<label>${label}<select data-k="${k}">${opts.map(o=>`<option ${data[k]===o?'selected':''}>${o}</option>`).join('')}</select></label>`;
+
 function render(){
   const open=[...document.querySelectorAll('details')].map(d=>d.open);
   $('sheet').innerHTML=
   section('Character',`<div class="grid">${field('name','Name','text')}${field('origin','Origin','text')}${field('level','Level')}${field('xp','XP')}${field('caps','Caps')}</div>`,true)+
   section('S.P.E.C.I.A.L.',`<div class="grid special">${SPECIAL.map(s=>`<label>${s}${inp(s,'number')}</label>`).join('')}</div>`,true)+
   section('Health and stats',`<div class="grid">${field('hp','Current HP')}${calc('maxhp','Max HP')}${field('rad','Radiation damage')}${field('hpbonus','HP bonus')}${field('luck','Luck points left')}${calc('def','Defense')}${calc('init','Initiative')}${calc('melee','Melee bonus')}${calc('carry','Carried / max lbs')}${field('carrybonus','Carry bonus')}${field('poison','Poison DR')}</div>`,true)+
-  section('Dice',`<div class="grid">${field('pool','d20s for skill rolls (2-5)')}${field('cd','Combat dice')}</div><button data-cd="1">Roll combat dice</button> <button data-loc="1">Roll hit location</button>`,true)+
+  section('Dice',`<div class="grid">${field('pool','d20s for skill rolls (2-5)')}${field('cd','Combat dice')}</div><button data-cd="1">Roll combat dice</button> <button data-loc="1">Roll hit location</button><div class="grid">${pick('cattr','Attribute',SPECIAL)}${pick('cskill','Skill',SKILLS.map(x=>x[0]))}</div><button data-custom="1">Roll this combination</button>`,true)+
   section('Skills',`<table><tr><th>Tag</th><th>Skill</th><th>Rank</th><th>TN</th><th></th></tr>${SKILLS.map(([n,a])=>`<tr><td><input type="checkbox" data-k="tag_${n}" aria-label="Tag ${n}" ${data['tag_'+n]?'checked':''}></td><td>${n} <small>(${a})</small></td><td class="num">${inp('sk_'+n,'number',n+' rank')}</td><td class="num"><output id="tn_${n}"></output></td><td><button data-skill="${n}" aria-label="Roll ${n}">Roll</button></td></tr>`).join('')}</table>`)+
   section('Armor and hit locations',`<table><tr><th>Location (d20)</th><th>Phys.</th><th>Energy</th><th>Rad.</th></tr>${LOCS.map(([n,r])=>`<tr><td>${n} (${r})</td>${['p','e','r'].map(t=>`<td class="num">${inp(n+t,'text',n+' '+t)}</td>`).join('')}</tr>`).join('')}</table>`)+
-  section('Weapons',weapons())+section('Inventory',list('gear'))+section('Perks and traits',list('perks'))+
+  section('Weapons',weapons())+section('Inventory',list('gear'))+section('Perks and traits',perks())+
   section('Notes',`<textarea data-k="notes" rows="6" aria-label="Notes">${esc(data.notes)}</textarea>`);
   document.querySelectorAll('details').forEach((d,i)=>{if(open.length)d.open=open[i]});
   update();
@@ -160,6 +168,7 @@ document.addEventListener('click',e=>{
   if(d.skill)return skillRoll(d.skill);
   if(d.hit){const w=data.wpn[d.hit];if(!w[1]){$('msg').textContent='Choose a skill for this weapon first.';return}$('msg').textContent='';return skillRoll(w[1],(w[0]||'Weapon')+' to hit')}
   if(d.dmg){const w=data.wpn[d.dmg], bonus=['Melee Weapons','Unarmed'].includes(w[1])?meleeBonus():0, c=Math.min((parseInt(w[2])||0)+bonus,30);if(!c){$('msg').textContent='Enter a damage number for this weapon first.';return}$('msg').textContent='';return roll('cd',(w[0]||'Weapon')+' damage',c)}
+  if(d.custom){const a=data.cattr||SPECIAL[0], k=data.cskill||SKILLS[0][0], rank=Number(data['sk_'+k])||0;return roll('d20',a+' + '+k,Math.min(Math.max(parseInt(data.pool)||2,1),5),{tn:(Number(data[a])||0)+rank,crit:data['tag_'+k]?rank:0})}
   if(d.cd)return roll('cd','Combat dice',Math.min(Math.max(parseInt(data.cd)||1,1),30));
   if(d.loc)return roll('loc','Hit location',1);
   if(d.re){last.dice[d.re]=die(last.sides);return show()}
