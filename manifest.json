@@ -1,0 +1,12 @@
+{
+  "name": "Fallout 2d20 Character Sheet",
+  "version": "0.1.0",
+  "manifest_version": 1,
+  "action": {
+    "title": "Character Sheet",
+    "icon": "/fallout-sheet/icon.svg",
+    "popover": "/fallout-sheet/",
+    "height": 640,
+    "width": 420
+  }
+}

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fallout 2d20 Character Sheet</title>
+<style>
+:root{--bg:#1f2a24;--panel:#2b392f;--ink:#e6e2c8;--dim:#a9b09a;--acc:#f0c24b;--line:#4c5e4d}
+*{box-sizing:border-box}
+body{margin:0;padding:10px;background:var(--bg);color:var(--ink);font:14px/1.35 "Trebuchet MS",sans-serif}
+h1{margin:0 0 8px;font-size:18px;color:var(--acc)}
+details{border:1px solid var(--line);background:var(--panel);margin-bottom:8px;padding:0 8px}
+summary{cursor:pointer;padding:8px 0;font-weight:bold;color:var(--acc)}
+details>div{padding-bottom:8px}
+input,textarea,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:4px;width:100%;min-width:0}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
+button{cursor:pointer;width:auto;padding:4px 10px}
+:focus-visible{outline:2px solid var(--acc)}
+label{display:block;color:var(--dim);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px}
+.special{grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.special input{text-align:center;padding:4px 0;font-size:18px}
+table{width:100%;border-collapse:collapse}
+th{font-weight:normal;font-size:12px;color:var(--dim);text-align:left}
+td{padding:2px}
+.num{width:54px}
+output{font-weight:bold;font-size:18px;color:var(--acc)}
+.row{display:flex;gap:4px;margin-bottom:4px}
+#msg{color:var(--acc);min-height:1.3em}
+</style>
+</head>
+<body>
+<h1>Character sheet</h1>
+<div id="msg" role="status"></div>
+<main id="sheet"></main>
+<div class="row">
+  <button id="exp">Export backup</button>
+  <button id="imp">Import backup</button>
+</div>
+<textarea id="box" rows="4" hidden aria-label="Backup text"></textarea>
+<button id="load" hidden>Load this backup</button>
+<script>
+const KEY='fallout2d20-sheet';
+const SPECIAL=['STR','PER','END','CHA','INT','AGI','LCK'];
+const SKILLS=[['Athletics','STR'],['Barter','CHA'],['Big Guns','END'],['Energy Weapons','PER'],['Explosives','PER'],['Lockpick','PER'],['Medicine','INT'],['Melee Weapons','STR'],['Pilot','PER'],['Repair','INT'],['Science','INT'],['Small Guns','AGI'],['Sneak','AGI'],['Speech','CHA'],['Survival','END'],['Throwing','AGI'],['Unarmed','STR']];
+const LOCS=[['Head','1-2'],['Torso','3-8'],['Left arm','9-11'],['Right arm','12-14'],['Left leg','15-17'],['Right leg','18-20']];
+const LISTS={weapons:['Weapon','Damage','Effects','Ammo'],gear:['Item','Qty','Weight'],perks:['Perk','Rank','What it does']};
+let data={},canSave=true;
+const $=id=>document.getElementById(id);
+try{data=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){canSave=false;$('msg').textContent='Saved data could not be read. Export a backup before closing.'}
+
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const inp=(k,type='text',label=k)=>`<input data-k="${k}" type="${type}" aria-label="${label}" value="${esc(data[k])}">`;
+const field=(k,label,type='number')=>`<label>${label}${inp(k,type,label)}</label>`;
+const calc=(id,label)=>`<label>${label}<br><output id="${id}"></output></label>`;
+const section=(title,body,open)=>`<details ${open?'open':''}><summary>${title}</summary><div>${body}</div></details>`;
+
+function list(name){
+  const cols=LISTS[name], rows=data[name]||(data[name]=[]);
+  return rows.map((r,i)=>`<div class="row">${cols.map((c,j)=>`<input data-l="${name}" data-i="${i}" data-j="${j}" placeholder="${c}" aria-label="${c}" value="${esc(r[j])}">`).join('')}<button data-del="${name}" data-i="${i}" aria-label="Remove row">×</button></div>`).join('')+`<button data-add="${name}">Add ${cols[0].toLowerCase()}</button>`;
+}
+
+function render(){
+  const open=[...document.querySelectorAll('details')].map(d=>d.open);
+  $('sheet').innerHTML=
+  section('Character',`<div class="grid">${field('name','Name','text')}${field('origin','Origin','text')}${field('level','Level')}${field('xp','XP')}${field('caps','Caps')}</div>`,true)+
+  section('S.P.E.C.I.A.L.',`<div class="grid special">${SPECIAL.map(s=>`<label>${s}${inp(s,'number')}</label>`).join('')}</div>`,true)+
+  section('Health and stats',`<div class="grid">${field('hp','Current HP')}${calc('maxhp','Max HP')}${field('rad','Radiation damage')}${field('hpbonus','HP bonus')}${field('luck','Luck points left')}${calc('def','Defense')}${calc('init','Initiative')}${calc('melee','Melee bonus')}${calc('carry','Carried / max lbs')}${field('carrybonus','Carry bonus')}${field('poison','Poison DR')}</div>`,true)+
+  section('Skills',`<table><tr><th>Tag</th><th>Skill</th><th>Rank</th><th>Target</th></tr>${SKILLS.map(([n,a])=>`<tr><td><input type="checkbox" data-k="tag_${n}" aria-label="Tag ${n}" ${data['tag_'+n]?'checked':''}></td><td>${n} <small>(${a})</small></td><td class="num">${inp('sk_'+n,'number',n+' rank')}</td><td class="num"><output id="tn_${n}"></output></td></tr>`).join('')}</table>`)+
+  section('Armor and hit locations',`<table><tr><th>Location (d20)</th><th>Phys.</th><th>Energy</th><th>Rad.</th></tr>${LOCS.map(([n,r])=>`<tr><td>${n} (${r})</td>${['p','e','r'].map(t=>`<td class="num">${inp(n+t,'text',n+' '+t)}</td>`).join('')}</tr>`).join('')}</table>`)+
+  section('Weapons',list('weapons'))+section('Inventory',list('gear'))+section('Perks and traits',list('perks'))+
+  section('Notes',`<textarea data-k="notes" rows="6" aria-label="Notes">${esc(data.notes)}</textarea>`);
+  document.querySelectorAll('details').forEach((d,i)=>{if(open.length)d.open=open[i]});
+  update();
+}
+
+function update(){
+  const n=k=>Number(data[k])||0;
+  const level=Math.max(n('level'),1), str=n('STR');
+  $('maxhp').textContent=n('END')+n('LCK')+level-1+n('hpbonus')-n('rad');
+  $('def').textContent=n('AGI')>=9?2:1;
+  $('init').textContent=n('PER')+n('AGI');
+  $('melee').textContent='+'+(str>=11?3:str>=9?2:str>=7?1:0)+' CD';
+  const load=(data.gear||[]).reduce((t,r)=>t+(Number(r[1]||1)||0)*(Number(r[2])||0),0);
+  $('carry').textContent=Math.round(load*10)/10+' / '+(150+10*str+n('carrybonus'));
+  SKILLS.forEach(([s,a])=>$('tn_'+s).textContent=n(a)+n('sk_'+s));
+}
+
+function save(){
+  if(!canSave)return;
+  try{localStorage.setItem(KEY,JSON.stringify(data));$('msg').textContent=''}
+  catch(e){$('msg').textContent='Not saved: your browser is blocking storage. Use Export backup.'}
+}
+
+document.addEventListener('input',e=>{
+  const t=e.target, d=t.dataset;
+  if(d.k)data[d.k]=t.type==='checkbox'?t.checked:t.value;
+  else if(d.l)data[d.l][d.i][d.j]=t.value;
+  else return;
+  update();save();
+});
+document.addEventListener('click',e=>{
+  const d=e.target.dataset;
+  if(d.add)data[d.add].push([]);
+  else if(d.del){if(e.target.textContent!=='Sure?'){e.target.textContent='Sure?';return}data[d.del].splice(d.i,1)}
+  else return;
+  render();save();
+});
+$('exp').onclick=()=>{$('box').hidden=false;$('load').hidden=true;$('box').value=JSON.stringify(data);$('box').select();$('msg').textContent='Copy this text into a file to keep it safe.'};
+$('imp').onclick=()=>{$('box').hidden=$('load').hidden=false;$('box').value='';$('msg').textContent='Paste your backup, then load it. It replaces this sheet.'};
+$('load').onclick=()=>{
+  try{
+    const d=JSON.parse($('box').value);
+    if(!d||typeof d!=='object'||Array.isArray(d)||Object.keys(LISTS).some(k=>d[k]&&!(Array.isArray(d[k])&&d[k].every(Array.isArray))))throw 0;
+    data=d;canSave=true;$('box').hidden=$('load').hidden=true;$('msg').textContent='';render();save();
+  }catch(e){$('msg').textContent='That is not a complete backup. Copy the whole text and try again.'}
+};
+render();
+</script>
+</body>
+</html>
