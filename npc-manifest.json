@@ -1,0 +1,12 @@
+{
+  "name": "Fallout 2d20 NPC Sheets",
+  "version": "0.1.0",
+  "manifest_version": 1,
+  "action": {
+    "title": "NPC Sheets",
+    "icon": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/npc-icon.svg",
+    "popover": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/npc.html",
+    "height": 640,
+    "width": 420
+  }
+}
