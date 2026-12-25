@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wrist terminal</title>
+<style>
+:root{--bg:#06140b;--ink:#7dff9b;--dim:#48a863}
+*{box-sizing:border-box}
+body{margin:0;padding:12px;min-height:100vh;background:repeating-linear-gradient(var(--bg) 0 3px,#0a1d10 3px 4px);color:var(--ink);font:15px/1.4 "Courier New",monospace}
+nav{display:flex;gap:6px;border-bottom:2px solid var(--dim);padding-bottom:8px;margin-bottom:10px}
+button,input,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--dim);padding:6px 8px}
+button{cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+input,textarea{width:100%;margin-bottom:6px}
+:focus-visible{outline:2px solid #fff}
+ul{list-style:none;padding:0;max-height:150px;overflow:auto}
+li button{width:100%;text-align:left;margin-bottom:3px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+</style>
+</head>
+<body>
+<nav>
+  <button data-tab="data">Data</button><button data-tab="map">Map</button><button data-tab="radio">Radio</button>
+</nav>
+<section id="data">
+  <div class="row"><button data-view="notes">Notes</button><button data-view="char">Character</button></div>
+  <div id="notes">
+    <input id="find" placeholder="Search notes" aria-label="Search notes">
+    <div class="row"><button id="new">New note</button><button id="del">Delete note</button><button id="copy">Back up notes</button></div>
+    <ul id="list"></ul>
+    <input id="title" placeholder="Title" aria-label="Note title">
+    <textarea id="body" rows="10" placeholder="Write here" aria-label="Note text"></textarea>
+    <div id="msg" role="status"></div>
+    <textarea id="backup" rows="4" hidden readonly aria-label="Notes backup"></textarea>
+  </div>
+  <div id="char"></div>
+</section>
+<section id="map">Map is not installed yet.</section>
+<section id="radio">Radio is not installed yet.</section>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const KEY='fallout2d20-notes';
+let notes=[],cur=0,canSave=true;
+try{notes=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){canSave=false;$('msg').textContent='Saved notes could not be read, so changes will not be saved.'}
+if(!notes.length)notes=[{title:'',body:''}];
+
+function save(){
+  if(!canSave)return;
+  try{localStorage.setItem(KEY,JSON.stringify(notes));$('msg').textContent=''}
+  catch(e){$('msg').textContent='Not saved: your browser is blocking storage.'}
+}
+function list(){
+  const q=$('find').value.toLowerCase();
+  $('list').innerHTML=notes.map((n,i)=>(n.title+' '+n.body).toLowerCase().includes(q)?`<li><button data-note="${i}" aria-pressed="${i===cur}">${esc(n.title||'Untitled note')}</button></li>`:'').join('');
+}
+function open(i){cur=i;$('title').value=notes[i].title;$('body').value=notes[i].body;$('del').textContent='Delete note';list()}
+
+function character(){
+  let d;
+  try{d=JSON.parse(localStorage.getItem('fallout2d20-sheet'))}catch(e){}
+  if(!d){$('char').textContent='No character found. Fill in your Character Sheet first.';return}
+  const n=k=>Number(d[k])||0;
+  const rows=a=>Array.isArray(a)&&a.length?a.map(f=>'<li>'+esc(f)+'</li>').join(''):'<li>None</li>';
+  $('char').innerHTML=`<h2>${esc(d.name||'Unnamed')}</h2><p>Level ${esc(d.level||1)}, caps ${esc(d.caps||0)}</p>
+  <p>HP ${n('hp')} / ${n('END')+n('LCK')+Math.max(n('level'),1)-1+n('hpbonus')-n('rad')}, radiation ${n('rad')}</p>
+  <p>${['STR','PER','END','CHA','INT','AGI','LCK'].map(s=>s+' '+n(s)).join(' | ')}</p>
+  <h3>Weapons</h3><ul>${rows((d.wpn||[]).map(w=>(w[0]||'Weapon')+(w[2]?', '+w[2]+' CD':'')))}</ul>
+  <h3>Inventory</h3><ul>${rows((d.gear||[]).map(g=>(g[0]||'Item')+(g[1]?' x'+g[1]:'')))}</ul>`;
+}
+
+function press(attr,id){document.querySelectorAll(`[data-${attr}]`).forEach(b=>b.setAttribute('aria-pressed',b.dataset[attr]===id))}
+function tab(id){press('tab',id);['data','map','radio'].forEach(s=>$(s).hidden=s!==id)}
+function view(id){press('view',id);['notes','char'].forEach(s=>$(s).hidden=s!==id);if(id==='char')character()}
+
+document.addEventListener('click',e=>{
+  const d=e.target.dataset;
+  if(d.tab)tab(d.tab);
+  if(d.view)view(d.view);
+  if(d.note)open(Number(d.note));
+});
+$('find').oninput=list;
+$('title').oninput=$('body').oninput=()=>{notes[cur].title=$('title').value;notes[cur].body=$('body').value;save();list()};
+$('new').onclick=()=>{notes.push({title:'',body:''});$('find').value='';open(notes.length-1);save()};
+$('del').onclick=()=>{
+  if($('del').textContent!=='Sure?'){$('del').textContent='Sure?';return}
+  notes.splice(cur,1);if(!notes.length)notes=[{title:'',body:''}];open(0);save();
+};
+$('copy').onclick=()=>{$('backup').hidden=false;$('backup').value=JSON.stringify(notes);$('backup').select();$('msg').textContent='Copy this text into a file to keep it safe.'};
+window.addEventListener('storage',character);
+open(0);tab('data');view('notes');
+</script>
+</body>
+</html>

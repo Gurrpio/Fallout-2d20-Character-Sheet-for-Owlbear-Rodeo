@@ -1,0 +1,12 @@
+{
+  "name": "Fallout 2d20 Wrist Terminal",
+  "version": "0.1.0",
+  "manifest_version": 1,
+  "action": {
+    "title": "Wrist Terminal",
+    "icon": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/pipboy-icon.svg",
+    "popover": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/pipboy.html",
+    "height": 640,
+    "width": 520
+  }
+}
