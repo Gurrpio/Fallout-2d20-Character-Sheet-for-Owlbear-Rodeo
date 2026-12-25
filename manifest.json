@@ -4,8 +4,8 @@
   "manifest_version": 1,
   "action": {
     "title": "Character Sheet",
-    "icon": "/fallout-sheet/icon.svg",
-    "popover": "/fallout-sheet/",
+    "icon": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/icon.svg",
+    "popover": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/",
     "height": 640,
     "width": 420
   }
