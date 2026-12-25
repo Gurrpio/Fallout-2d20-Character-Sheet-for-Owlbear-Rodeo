@@ -26,12 +26,18 @@ td{padding:2px}
 .num{width:54px}
 output{font-weight:bold;font-size:18px;color:var(--acc)}
 .row{display:flex;gap:4px;margin-bottom:4px}
+select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:4px;width:100%}
+.weapon{border:1px solid var(--line);padding:6px;margin-bottom:8px}
+.weapon .grid{margin-bottom:6px}
+#roll{position:sticky;top:0;z-index:1;background:var(--panel);border:2px solid var(--acc);padding:8px;margin-bottom:8px}
+.die{min-width:38px;font-size:18px;margin:4px 4px 4px 0}
 #msg{color:var(--acc);min-height:1.3em}
 </style>
 </head>
 <body>
 <h1>Character sheet</h1>
 <div id="msg" role="status"></div>
+<div id="roll" role="status" hidden></div>
 <main id="sheet"></main>
 <div class="row">
   <button id="exp">Export backup</button>
@@ -44,9 +50,11 @@ const KEY='fallout2d20-sheet';
 const SPECIAL=['STR','PER','END','CHA','INT','AGI','LCK'];
 const SKILLS=[['Athletics','STR'],['Barter','CHA'],['Big Guns','END'],['Energy Weapons','PER'],['Explosives','PER'],['Lockpick','PER'],['Medicine','INT'],['Melee Weapons','STR'],['Pilot','PER'],['Repair','INT'],['Science','INT'],['Small Guns','AGI'],['Sneak','AGI'],['Speech','CHA'],['Survival','END'],['Throwing','AGI'],['Unarmed','STR']];
 const LOCS=[['Head','1-2'],['Torso','3-8'],['Left arm','9-11'],['Right arm','12-14'],['Left leg','15-17'],['Right leg','18-20']];
-const LISTS={weapons:['Weapon','Damage','Effects','Ammo'],gear:['Item','Qty','Weight'],perks:['Perk','Rank','What it does']};
+const LISTS={gear:['Item','Qty','Weight'],perks:['Perk','Rank','What it does']};
 let data={},canSave=true;
 const $=id=>document.getElementById(id);
+const COLS=['Name','Skill','Damage (CD)','Effects','Type','Rate','Range','Qualities','Ammo','Weight'];
+let last=null;
 try{data=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){canSave=false;$('msg').textContent='Saved data could not be read. Export a backup before closing.'}
 
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -60,15 +68,52 @@ function list(name){
   return rows.map((r,i)=>`<div class="row">${cols.map((c,j)=>`<input data-l="${name}" data-i="${i}" data-j="${j}" placeholder="${c}" aria-label="${c}" value="${esc(r[j])}">`).join('')}<button data-del="${name}" data-i="${i}" aria-label="Remove row">×</button></div>`).join('')+`<button data-add="${name}">Add ${cols[0].toLowerCase()}</button>`;
 }
 
+function weapons(){
+  const sel=(v,i)=>`<select data-l="wpn" data-i="${i}" data-j="1"><option value="">Choose</option>${SKILLS.map(([s])=>`<option ${s===v?'selected':''}>${s}</option>`).join('')}</select>`;
+  return data.wpn.map((w,i)=>`<div class="weapon"><div class="grid">${COLS.map((c,j)=>`<label>${c}${j===1?sel(w[1],i):`<input data-l="wpn" data-i="${i}" data-j="${j}" value="${esc(w[j])}">`}</label>`).join('')}<label>TN<br><output data-wtn="${i}"></output></label><label>Tag<br><input type="checkbox" data-wtag="${i}" disabled></label></div><button data-hit="${i}">Roll to hit</button> <button data-dmg="${i}">Roll damage</button> <button data-del="wpn" data-i="${i}">Remove</button></div>`).join('')+'<button data-add="wpn">Add weapon</button>';
+}
+
+const die=n=>Math.floor(Math.random()*n)+1;
+const attr=s=>(SKILLS.find(x=>x[0]===s)||[])[1];
+const tn=s=>(Number(data[attr(s)])||0)+(Number(data['sk_'+s])||0);
+const meleeBonus=()=>{const s=Number(data.STR)||0;return s>=11?3:s>=9?2:s>=7?1:0};
+
+function show(){
+  const box=$('roll'), r=last;
+  box.hidden=false;
+  const dice=r.dice.map((d,i)=>`<button class="die" data-re="${i}" aria-label="Reroll die showing ${d}">${r.type==='cd'?['1','2','0','0','1★','1★'][d-1]:d}</button>`).join('');
+  let text;
+  if(r.type==='cd'){
+    const dmg=r.dice.reduce((t,d)=>t+[1,2,0,0,1,1][d-1],0), fx=r.dice.filter(d=>d>=5).length;
+    text=`<b>${dmg} damage, ${fx} effect${fx===1?'':'s'}</b>`;
+  }else if(r.type==='loc'){
+    const d=r.dice[0];
+    text=`<b>${LOCS.find(([,range])=>d<=Number(range.split('-')[1]))[0]}</b>`;
+  }else{
+    const ok=r.dice.reduce((t,d)=>t+(d<=r.tn?(d===1||d<=r.crit?2:1):0),0), bad=r.dice.filter(d=>d===20).length;
+    text=`Target ${r.tn}: <b>${ok} success${ok===1?'':'es'}</b>${bad?`, <b>${bad} complication${bad===1?'':'s'}</b>`:''}`;
+  }
+  box.innerHTML=`<div>${esc(r.name)}</div>${dice}<div>${text}</div><small>Tap a die to reroll it.</small> <button id="close">Close</button>`;
+}
+function roll(type,name,count,extra={}){
+  const sides={cd:6,loc:20,d20:20}[type];
+  last={type,name,sides,dice:Array.from({length:count},()=>die(sides)),...extra};
+  show();
+}
+function skillRoll(s,label){
+  roll('d20',label||s,Math.min(Math.max(parseInt(data.pool)||2,1),5),{tn:tn(s),crit:data['tag_'+s]?Number(data['sk_'+s])||0:0});
+}
+
 function render(){
   const open=[...document.querySelectorAll('details')].map(d=>d.open);
   $('sheet').innerHTML=
   section('Character',`<div class="grid">${field('name','Name','text')}${field('origin','Origin','text')}${field('level','Level')}${field('xp','XP')}${field('caps','Caps')}</div>`,true)+
   section('S.P.E.C.I.A.L.',`<div class="grid special">${SPECIAL.map(s=>`<label>${s}${inp(s,'number')}</label>`).join('')}</div>`,true)+
   section('Health and stats',`<div class="grid">${field('hp','Current HP')}${calc('maxhp','Max HP')}${field('rad','Radiation damage')}${field('hpbonus','HP bonus')}${field('luck','Luck points left')}${calc('def','Defense')}${calc('init','Initiative')}${calc('melee','Melee bonus')}${calc('carry','Carried / max lbs')}${field('carrybonus','Carry bonus')}${field('poison','Poison DR')}</div>`,true)+
-  section('Skills',`<table><tr><th>Tag</th><th>Skill</th><th>Rank</th><th>Target</th></tr>${SKILLS.map(([n,a])=>`<tr><td><input type="checkbox" data-k="tag_${n}" aria-label="Tag ${n}" ${data['tag_'+n]?'checked':''}></td><td>${n} <small>(${a})</small></td><td class="num">${inp('sk_'+n,'number',n+' rank')}</td><td class="num"><output id="tn_${n}"></output></td></tr>`).join('')}</table>`)+
+  section('Dice',`<div class="grid">${field('pool','d20s for skill rolls (2-5)')}${field('cd','Combat dice')}</div><button data-cd="1">Roll combat dice</button> <button data-loc="1">Roll hit location</button>`,true)+
+  section('Skills',`<table><tr><th>Tag</th><th>Skill</th><th>Rank</th><th>TN</th><th></th></tr>${SKILLS.map(([n,a])=>`<tr><td><input type="checkbox" data-k="tag_${n}" aria-label="Tag ${n}" ${data['tag_'+n]?'checked':''}></td><td>${n} <small>(${a})</small></td><td class="num">${inp('sk_'+n,'number',n+' rank')}</td><td class="num"><output id="tn_${n}"></output></td><td><button data-skill="${n}" aria-label="Roll ${n}">Roll</button></td></tr>`).join('')}</table>`)+
   section('Armor and hit locations',`<table><tr><th>Location (d20)</th><th>Phys.</th><th>Energy</th><th>Rad.</th></tr>${LOCS.map(([n,r])=>`<tr><td>${n} (${r})</td>${['p','e','r'].map(t=>`<td class="num">${inp(n+t,'text',n+' '+t)}</td>`).join('')}</tr>`).join('')}</table>`)+
-  section('Weapons',list('weapons'))+section('Inventory',list('gear'))+section('Perks and traits',list('perks'))+
+  section('Weapons',weapons())+section('Inventory',list('gear'))+section('Perks and traits',list('perks'))+
   section('Notes',`<textarea data-k="notes" rows="6" aria-label="Notes">${esc(data.notes)}</textarea>`);
   document.querySelectorAll('details').forEach((d,i)=>{if(open.length)d.open=open[i]});
   update();
@@ -81,15 +126,24 @@ function update(){
   $('def').textContent=n('AGI')>=9?2:1;
   $('init').textContent=n('PER')+n('AGI');
   $('melee').textContent='+'+(str>=11?3:str>=9?2:str>=7?1:0)+' CD';
-  const load=(data.gear||[]).reduce((t,r)=>t+(Number(r[1]||1)||0)*(Number(r[2])||0),0);
+  const load=(data.gear||[]).reduce((t,r)=>t+(Number(r[1]||1)||0)*(Number(r[2])||0),0)+data.wpn.reduce((t,w)=>t+(Number(w[9])||0),0);
   $('carry').textContent=Math.round(load*10)/10+' / '+(150+10*str+n('carrybonus'));
-  SKILLS.forEach(([s,a])=>$('tn_'+s).textContent=n(a)+n('sk_'+s));
+  SKILLS.forEach(([s])=>$('tn_'+s).textContent=tn(s));
+  data.wpn.forEach((w,i)=>{
+    document.querySelector(`[data-wtn="${i}"]`).textContent=w[1]?tn(w[1]):'-';
+    document.querySelector(`[data-wtag="${i}"]`).checked=!!data['tag_'+w[1]];
+  });
 }
 
 function save(){
   if(!canSave)return;
   try{localStorage.setItem(KEY,JSON.stringify(data));$('msg').textContent=''}
   catch(e){$('msg').textContent='Not saved: your browser is blocking storage. Use Export backup.'}
+}
+
+function migrate(){
+  if(!data.wpn)data.wpn=(data.weapons||[]).map(([name,dmg,fx,ammo])=>[name,'',dmg,fx,'','','','',ammo,'']);
+  delete data.weapons;
 }
 
 document.addEventListener('input',e=>{
@@ -100,7 +154,16 @@ document.addEventListener('input',e=>{
   update();save();
 });
 document.addEventListener('click',e=>{
-  const d=e.target.dataset;
+  const t=e.target.closest('button');
+  if(!t)return;
+  const d=t.dataset;
+  if(d.skill)return skillRoll(d.skill);
+  if(d.hit){const w=data.wpn[d.hit];if(!w[1]){$('msg').textContent='Choose a skill for this weapon first.';return}$('msg').textContent='';return skillRoll(w[1],(w[0]||'Weapon')+' to hit')}
+  if(d.dmg){const w=data.wpn[d.dmg], bonus=['Melee Weapons','Unarmed'].includes(w[1])?meleeBonus():0, c=Math.min((parseInt(w[2])||0)+bonus,30);if(!c){$('msg').textContent='Enter a damage number for this weapon first.';return}$('msg').textContent='';return roll('cd',(w[0]||'Weapon')+' damage',c)}
+  if(d.cd)return roll('cd','Combat dice',Math.min(Math.max(parseInt(data.cd)||1,1),30));
+  if(d.loc)return roll('loc','Hit location',1);
+  if(d.re){last.dice[d.re]=die(last.sides);return show()}
+  if(t.id==='close'){$('roll').hidden=true;return}
   if(d.add)data[d.add].push([]);
   else if(d.del){if(e.target.textContent!=='Sure?'){e.target.textContent='Sure?';return}data[d.del].splice(d.i,1)}
   else return;
@@ -111,11 +174,11 @@ $('imp').onclick=()=>{$('box').hidden=$('load').hidden=false;$('box').value='';$
 $('load').onclick=()=>{
   try{
     const d=JSON.parse($('box').value);
-    if(!d||typeof d!=='object'||Array.isArray(d)||Object.keys(LISTS).some(k=>d[k]&&!(Array.isArray(d[k])&&d[k].every(Array.isArray))))throw 0;
-    data=d;canSave=true;$('box').hidden=$('load').hidden=true;$('msg').textContent='';render();save();
+    if(!d||typeof d!=='object'||Array.isArray(d)||[...Object.keys(LISTS),'wpn','weapons'].some(k=>d[k]&&!(Array.isArray(d[k])&&d[k].every(Array.isArray))))throw 0;
+    data=d;migrate();canSave=true;$('box').hidden=$('load').hidden=true;$('msg').textContent='';render();save();
   }catch(e){$('msg').textContent='That is not a complete backup. Copy the whole text and try again.'}
 };
-render();
+migrate();render();
 </script>
 </body>
 </html>
