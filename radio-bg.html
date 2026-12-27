@@ -12,14 +12,15 @@ function sync(){
 async function play(){
   if(!now)return report('Radio is off.');
   try{await audio.play();sync();report('On air: '+now.title)}
-  catch(e){report(e.name==='NotAllowedError'?'Your browser blocked the sound. Press Tune in.':'Could not play '+now.title+'. Check the file name.')}
+  catch(e){report(e.name==='NotAllowedError'?'Your browser blocked the sound. Press Tune in.':'Could not play '+now.title+' ('+e.name+', media error '+(audio.error?.code??'none')+').')}
 }
 function apply(state){
   const next=state&&typeof state.file==='string'?state:null;
   if(next&&now&&next.file===now.file&&next.at===now.at)return;
   now=next;
   if(!now){audio.pause();return report('Radio is off.')}
-  audio.src=new URL(now.file,location.href).href;
+  const url=new URL(now.file,location.href);url.searchParams.set('t',now.at);
+  audio.src=url.href;
   play();
 }
 audio.onloadedmetadata=sync;
