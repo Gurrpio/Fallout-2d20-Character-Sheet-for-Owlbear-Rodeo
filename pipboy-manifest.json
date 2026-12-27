@@ -1,6 +1,6 @@
 {
   "name": "Fallout 2d20 Wrist Terminal",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "manifest_version": 1,
   "action": {
     "title": "Wrist Terminal",
@@ -8,5 +8,6 @@
     "popover": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/pipboy.html",
     "height": 640,
     "width": 520
-  }
+  },
+  "background_url": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/radio-bg.html"
 }

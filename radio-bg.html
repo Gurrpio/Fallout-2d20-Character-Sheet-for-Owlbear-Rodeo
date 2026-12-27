@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8">
+<script type="module">
+import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
+const STATE='com.gurrpio.pipboy/radio',CTL='com.gurrpio.pipboy/radio-ctl',STATUS='com.gurrpio.pipboy/radio-status';
+const audio=new Audio();audio.loop=true;
+let now=null,status='Radio is off.';
+try{audio.volume=Number(localStorage.getItem('pipboy-volume')??0.5)}catch(e){audio.volume=0.5}
+function report(text){status=text;OBR.broadcast.sendMessage(STATUS,text,{destination:'LOCAL'})}
+function sync(){
+  if(now&&audio.duration)audio.currentTime=Math.max(0,(Date.now()-now.at)/1000)%audio.duration;
+}
+async function play(){
+  if(!now)return report('Radio is off.');
+  try{await audio.play();sync();report('On air: '+now.title)}
+  catch(e){report(e.name==='NotAllowedError'?'Your browser blocked the sound. Press Tune in.':'Could not play '+now.title+'. Check the file name.')}
+}
+function apply(state){
+  const next=state&&typeof state.file==='string'?state:null;
+  if(next&&now&&next.file===now.file&&next.at===now.at)return;
+  now=next;
+  if(!now){audio.pause();return report('Radio is off.')}
+  audio.src=new URL(now.file,location.href).href;
+  play();
+}
+audio.onloadedmetadata=sync;
+OBR.onReady(async()=>{
+  OBR.broadcast.onMessage(CTL,({data})=>{
+    if(typeof data?.volume==='number')audio.volume=data.volume;
+    else if(data==='tune')play();
+    else if(data==='hello')report(status);
+  });
+  OBR.room.onMetadataChange(md=>apply(md[STATE]));
+  apply((await OBR.room.getMetadata())[STATE]);
+});
+</script>

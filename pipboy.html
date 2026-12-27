@@ -60,7 +60,15 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
     <div class="row"><button id="reveal"></button><button id="move">Move</button><button id="mdel">Delete marker</button></div>
   </div>
 </section>
-<section id="radio">Radio is not installed yet.</section>
+<section id="radio">
+  <p id="rstat" role="status">Open this inside Owlbear Rodeo.</p>
+  <div id="gmradio" hidden>
+    <select id="track" aria-label="Track"></select>
+    <div class="row"><button id="rplay">Play for everyone</button><button id="rstop">Stop</button></div>
+  </div>
+  <label>Your volume <input id="vol" type="range" min="0" max="1" step="0.05"></label>
+  <button id="tune">Tune in</button>
+</section>
 <script src="icons.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -207,6 +215,28 @@ OBR.onReady(async()=>{
     OBR.room.onMetadataChange(md=>{marks=shared(md);draw()});
   }
   $('mmsg').textContent='';draw();
+});
+</script>
+<script type="module">
+import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
+const STATE='com.gurrpio.pipboy/radio',CTL='com.gurrpio.pipboy/radio-ctl',STATUS='com.gurrpio.pipboy/radio-status';
+const local=data=>OBR.isReady&&OBR.broadcast.sendMessage(CTL,data,{destination:'LOCAL'});
+let tracks=[];
+try{$('vol').value=localStorage.getItem('pipboy-volume')??0.5}catch(e){}
+$('vol').oninput=()=>{const v=Number($('vol').value);try{localStorage.setItem('pipboy-volume',v)}catch(e){}local({volume:v})};
+$('tune').onclick=()=>local('tune');
+OBR.onReady(async()=>{
+  OBR.broadcast.onMessage(STATUS,({data})=>$('rstat').textContent=data);
+  $('rstat').textContent='Radio is loading.';
+  local('hello');
+  if((await OBR.player.getRole())!=='GM')return;
+  $('gmradio').hidden=false;
+  try{
+    tracks=await (await fetch('radio.json',{cache:'no-store'})).json();
+    $('track').innerHTML=tracks.map((t,i)=>`<option value="${i}">${esc(t.title)}</option>`).join('');
+  }catch(e){$('rstat').textContent='Could not read radio.json. Check that it is uploaded and written correctly.'}
+  $('rplay').onclick=()=>{const t=tracks[$('track').value];if(t)OBR.room.setMetadata({[STATE]:{title:t.title,file:t.file,at:Date.now()}})};
+  $('rstop').onclick=()=>OBR.room.setMetadata({[STATE]:undefined});
 });
 </script>
 </body>
