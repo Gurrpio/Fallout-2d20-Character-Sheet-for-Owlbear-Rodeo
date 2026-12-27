@@ -17,6 +17,18 @@ input,textarea{width:100%;margin-bottom:6px}
 ul{list-style:none;padding:0;max-height:150px;overflow:auto}
 li button{width:100%;text-align:left;margin-bottom:3px}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+#view{position:relative;height:340px;overflow:hidden;border:1px solid var(--dim);touch-action:none;background:#041f08;cursor:grab}
+#world{position:absolute;left:0;top:0;transform-origin:0 0;width:1000px}
+#world>img{display:block;width:100%;pointer-events:none;user-select:none}
+.pin{position:absolute;width:32px;height:32px;padding:0;border:0;background:none}
+.pin img{width:100%;height:100%;pointer-events:none}
+.pin.hid{opacity:.45}
+.pin.sel{outline:2px solid #fff}
+#fx{position:absolute;inset:0;pointer-events:none;background-size:cover;mix-blend-mode:multiply;opacity:.4}
+#picker{display:flex;flex-wrap:wrap;gap:3px;max-height:90px;overflow:auto;margin-bottom:6px}
+#picker button{padding:2px;width:36px;height:36px}
+#picker img{width:100%}
+select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--dim);padding:6px}
 </style>
 </head>
 <body>
@@ -36,8 +48,20 @@ li button{width:100%;text-align:left;margin-bottom:3px}
   </div>
   <div id="char"></div>
 </section>
-<section id="map">Map is not installed yet.</section>
+<section id="map">
+  <div class="row"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">-</button><button id="add" hidden aria-pressed="false">Place marker</button><select id="scan" aria-label="Screen effect"><option value="1">Scanlines 1</option><option value="2">Scanlines 2</option><option value="3">Scanlines 3</option><option value="">No effect</option></select></div>
+  <div id="view"><div id="world"><img src="map.jpg" alt="World map" draggable="false"><div id="pins"></div></div><div id="fx"></div></div>
+  <div id="mmsg" role="status">Open this inside Owlbear Rodeo to see markers.</div>
+  <div id="info"></div>
+  <div id="edit" hidden>
+    <input id="mname" maxlength="30" placeholder="Marker name" aria-label="Marker name">
+    <textarea id="mdesc" maxlength="200" rows="2" placeholder="Short description" aria-label="Marker description"></textarea>
+    <div id="picker"></div>
+    <div class="row"><button id="reveal"></button><button id="move">Move</button><button id="mdel">Delete marker</button></div>
+  </div>
+</section>
 <section id="radio">Radio is not installed yet.</section>
+<script src="icons.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -90,6 +114,100 @@ $('del').onclick=()=>{
 $('copy').onclick=()=>{$('backup').hidden=false;$('backup').value=JSON.stringify(notes);$('backup').select();$('msg').textContent='Copy this text into a file to keep it safe.'};
 window.addEventListener('storage',character);
 open(0);tab('data');view('notes');
+</script>
+<script type="module">
+import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
+const SHARED='com.gurrpio.pipboy/markers';
+let marks=[],gm=false,sel=null,mode='',z=0.5,x=0,y=0,key='';
+const view=$('view'),world=$('world');
+
+function place(){
+  world.style.transform=`translate(${x}px,${y}px) scale(${z})`;
+  document.querySelectorAll('.pin').forEach(p=>p.style.transform=`translate(-50%,-50%) scale(${1/z})`);
+}
+function zoom(f,cx=view.clientWidth/2,cy=view.clientHeight/2){
+  const nz=Math.min(Math.max(z*f,0.4),4);
+  x=cx-(cx-x)*nz/z; y=cy-(cy-y)*nz/z; z=nz; place();
+}
+function draw(){
+  $('pins').innerHTML=marks.map(m=>`<button class="pin ${gm&&!m.v?'hid':''} ${m.id===sel?'sel':''}" data-pin="${esc(m.id)}" style="left:${+m.x*100}%;top:${+m.y*100}%" aria-label="${esc(m.n||m.k)}"><img src="${ICONS[m.k]||ICONS['Unexplored Location Outline']}" alt=""></button>`).join('');
+  const m=marks.find(m=>m.id===sel);
+  $('edit').hidden=!(gm&&m);
+  $('info').innerHTML=!gm&&m?`<h3>${esc(m.n||'Unnamed location')}</h3><p>${esc(m.d)}</p>`:'';
+  if(gm&&m){
+    if($('mname')!==document.activeElement)$('mname').value=m.n;
+    if($('mdesc')!==document.activeElement)$('mdesc').value=m.d;
+    $('reveal').textContent=m.v?'Hide from players':'Reveal to players';
+  }
+  place();
+}
+async function save(){
+  try{
+    localStorage.setItem(key,JSON.stringify(marks));
+    await OBR.room.setMetadata({[SHARED]:marks.filter(m=>m.v)});
+    $('mmsg').textContent='';
+  }catch(e){$('mmsg').textContent='Players were not updated. The shared room storage may be full: hide some markers or shorten descriptions.'}
+}
+function change(fn){const m=marks.find(m=>m.id===sel);if(!m)return;fn(m);draw();save()}
+
+let drag=null;
+view.onpointerdown=e=>{drag={px:e.clientX,py:e.clientY,x,y,moved:false,pin:e.target.dataset.pin};view.setPointerCapture(e.pointerId)};
+view.onpointermove=e=>{
+  if(!drag)return;
+  const dx=e.clientX-drag.px,dy=e.clientY-drag.py;
+  if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;
+  if(drag.moved){x=drag.x+dx;y=drag.y+dy;place()}
+};
+view.onpointercancel=()=>drag=null;
+view.onpointerup=e=>{
+  const d=drag;drag=null;
+  if(!d||d.moved)return;
+  const r=world.getBoundingClientRect(),px=(e.clientX-r.left)/r.width,py=(e.clientY-r.top)/r.height;
+  const inside=px>=0&&px<=1&&py>=0&&py<=1;
+  if(gm&&mode&&inside){
+    if(mode==='add'){sel=Date.now().toString(36);marks.push({id:sel,x:+px.toFixed(4),y:+py.toFixed(4),k:'Unexplored Location Outline',n:'',d:'',v:false})}
+    else change(m=>{m.x=+px.toFixed(4);m.y=+py.toFixed(4)});
+    mode='';$('add').setAttribute('aria-pressed',false);$('mmsg').textContent='';draw();save();return;
+  }
+  sel=d.pin||null;$('mdel').textContent='Delete marker';draw();
+};
+view.addEventListener('keydown',e=>{const id=e.target.dataset.pin;if(id&&(e.key==='Enter'||e.key===' ')){e.preventDefault();sel=id;draw()}});
+view.addEventListener('wheel',e=>{e.preventDefault();const r=view.getBoundingClientRect();zoom(e.deltaY<0?1.2:1/1.2,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+$('zin').onclick=()=>zoom(1.3);
+$('zout').onclick=()=>zoom(1/1.3);
+$('add').onclick=()=>{mode=mode==='add'?'':'add';$('add').setAttribute('aria-pressed',mode==='add');$('mmsg').textContent=mode?'Click the map to place the marker.':''};
+$('move').onclick=()=>{mode='move';$('mmsg').textContent='Click the new spot on the map.'};
+$('reveal').onclick=()=>change(m=>m.v=!m.v);
+$('mname').onchange=()=>change(m=>m.n=$('mname').value);
+$('mdesc').onchange=()=>change(m=>m.d=$('mdesc').value);
+$('mdel').onclick=()=>{
+  if($('mdel').textContent!=='Sure?'){$('mdel').textContent='Sure?';return}
+  marks=marks.filter(m=>m.id!==sel);sel=null;$('mdel').textContent='Delete marker';draw();save();
+};
+$('picker').innerHTML=Object.keys(ICONS).map(k=>`<button data-icon="${k}" title="${k}" aria-label="${k}"><img src="${ICONS[k]}" alt=""></button>`).join('');
+$('picker').onclick=e=>{const b=e.target.closest('button');if(b)change(m=>m.k=b.dataset.icon)};
+
+function effect(v){$('fx').style.backgroundImage=v?`url(scan${v}.jpg)`:'none';$('fx').hidden=!v}
+let fx='1';try{fx=localStorage.getItem('pipboy-scan')??'1'}catch(e){}
+$('scan').value=fx;effect(fx);
+$('scan').onchange=e=>{effect(e.target.value);try{localStorage.setItem('pipboy-scan',e.target.value)}catch(err){}};
+place();
+
+OBR.onReady(async()=>{
+  gm=(await OBR.player.getRole())==='GM';
+  const shared=md=>Array.isArray(md[SHARED])?md[SHARED]:[];
+  const now=shared(await OBR.room.getMetadata());
+  if(gm){
+    key='pipboy-markers-'+OBR.room.id;
+    try{marks=JSON.parse(localStorage.getItem(key))||[]}catch(e){}
+    now.forEach(m=>{if(!marks.some(o=>o.id===m.id))marks.push(m)});
+    $('add').hidden=false;
+  }else{
+    marks=now;
+    OBR.room.onMetadataChange(md=>{marks=shared(md);draw()});
+  }
+  $('mmsg').textContent='';draw();
+});
 </script>
 </body>
 </html>
