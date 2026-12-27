@@ -1,0 +1,7 @@
+{
+  "name": "Fallout 2d20 Chat",
+  "version": "0.1.0",
+  "manifest_version": 1,
+  "background_url": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/chat-bg.html",
+  "action": { "title": "Chat", "icon": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/chat-icon.svg", "popover": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/chat.html", "height": 500, "width": 360 }
+}

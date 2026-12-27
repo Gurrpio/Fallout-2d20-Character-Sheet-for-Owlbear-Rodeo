@@ -39,6 +39,7 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 <body>
 <h1>Character sheet</h1>
 <div id="msg" role="status"></div>
+<label><input type="checkbox" id="share" checked> Show my rolls in chat</label>
 <div id="roll" role="status" hidden></div>
 <main id="sheet"></main>
 <div class="row">
@@ -80,7 +81,7 @@ const attr=s=>(SKILLS.find(x=>x[0]===s)||[])[1];
 const tn=s=>(Number(data[attr(s)])||0)+(Number(data['sk_'+s])||0);
 const meleeBonus=()=>{const s=Number(data.STR)||0;return s>=11?3:s>=9?2:s>=7?1:0};
 
-function show(){
+function show(reroll){
   const box=$('roll'), r=last;
   box.hidden=false;
   const dice=r.dice.map((d,i)=>`<button class="die" data-re="${i}" aria-label="Reroll die showing ${d}">${r.type==='cd'?['1','2','0','0','1★','1★'][d-1]:d}</button>`).join('');
@@ -96,6 +97,11 @@ function show(){
     text=`Target ${r.tn}: <b>${ok} success${ok===1?'':'es'}</b>${bad?`, <b>${bad} complication${bad===1?'':'s'}</b>`:''}`;
   }
   box.innerHTML=`<div>${esc(r.name)}</div>${dice}<div>${text}</div><small>Tap a die to reroll it.</small> <button id="close">Close</button>`;
+  if($('share').checked){
+    const faces=r.dice.map(d=>r.type==='cd'?['1','2','0','0','1★','1★'][d-1]:d).join(', ');
+    const who=data.name?data.name+', ':'';
+    dispatchEvent(new CustomEvent('diceroll',{detail:`${reroll?'(reroll) ':''}${who}${r.name} [${faces}] ${text.replace(/<[^>]*>/g,'')}`}));
+  }
 }
 function roll(type,name,count,extra={}){
   const sides={cd:6,loc:20,d20:20}[type];
@@ -171,7 +177,7 @@ document.addEventListener('click',e=>{
   if(d.custom){const a=data.cattr||SPECIAL[0], k=data.cskill||SKILLS[0][0], rank=Number(data['sk_'+k])||0;return roll('d20',a+' + '+k,Math.min(Math.max(parseInt(data.pool)||2,1),5),{tn:(Number(data[a])||0)+rank,crit:data['tag_'+k]?rank:0})}
   if(d.cd)return roll('cd','Combat dice',Math.min(Math.max(parseInt(data.cd)||1,1),30));
   if(d.loc)return roll('loc','Hit location',1);
-  if(d.re){last.dice[d.re]=die(last.sides);return show()}
+  if(d.re){last.dice[d.re]=die(last.sides);return show(true)}
   if(t.id==='close'){$('roll').hidden=true;return}
   if(d.add)data[d.add].push([]);
   else if(d.del){if(e.target.textContent!=='Sure?'){e.target.textContent='Sure?';return}data[d.del].splice(d.i,1)}
@@ -188,6 +194,14 @@ $('load').onclick=()=>{
   }catch(e){$('msg').textContent='That is not a complete backup. Copy the whole text and try again.'}
 };
 migrate();render();
+</script>
+<script type="module">
+import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
+addEventListener('diceroll',async e=>{
+  if(!OBR.isReady)return;
+  await OBR.broadcast.sendMessage('com.gurrpio.fallout/chat',{id:crypto.randomUUID(),who:await OBR.player.getName(),gm:(await OBR.player.getRole())==='GM',roll:true,text:e.detail},{destination:'ALL'});
+});
+OBR.onReady(()=>{});
 </script>
 </body>
 </html>

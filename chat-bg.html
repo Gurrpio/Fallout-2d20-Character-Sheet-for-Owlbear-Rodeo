@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8">
+<script type="module">
+import OBR,{start} from './chat.js';
+let unread=0;const seen=new Set();
+start(async(log,msg)=>{
+  if(!msg||seen.has(msg.id))return;
+  seen.add(msg.id);
+  if(await OBR.action.isOpen()){unread=0;return}
+  OBR.action.setBadgeText(String(++unread));
+});
+OBR.onReady(()=>OBR.action.onOpenChange(open=>{if(open){unread=0;OBR.action.setBadgeText(undefined)}}));
+</script>

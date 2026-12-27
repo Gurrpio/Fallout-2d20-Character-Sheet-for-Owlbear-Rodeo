@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Table chat</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;padding:8px;display:flex;flex-direction:column;gap:6px;background:#06140b;color:#7dff9b;font:14px/1.4 "Courier New",monospace}
+#log{flex:1;overflow:auto;overflow-wrap:anywhere;white-space:pre-wrap}
+#log div{border-bottom:1px solid #1f4a2b;padding:4px 0}
+.roll{color:#f0c24b}
+.row{display:flex;gap:6px}
+input,button{font:inherit;color:inherit;background:#06140b;border:1px solid #48a863;padding:6px}
+input{flex:1;min-width:0}
+</style>
+</head>
+<body>
+<div id="log" role="log">Open this inside Owlbear Rodeo.</div>
+<div class="row"><input id="text" maxlength="500" placeholder="Message" aria-label="Message"><button id="send">Send</button></div>
+<script type="module">
+import OBR,{start,CHANNEL} from './chat.js';
+const $=id=>document.getElementById(id);
+start(log=>{
+  $('log').textContent='';
+  for(const m of log){
+    const d=document.createElement('div'),b=document.createElement('b');
+    if(m.roll)d.className='roll';
+    b.textContent=(m.who||'Someone')+(m.gm?' (GM)':'')+': ';
+    d.append(b,String(m.text));$('log').append(d);
+  }
+  $('log').scrollTop=$('log').scrollHeight;
+});
+async function send(){
+  const text=$('text').value.trim();
+  if(!text||!OBR.isReady)return;
+  await OBR.broadcast.sendMessage(CHANNEL,{id:crypto.randomUUID(),who:await OBR.player.getName(),gm:(await OBR.player.getRole())==='GM',text},{destination:'ALL'});
+  $('text').value='';
+}
+$('send').onclick=send;
+$('text').onkeydown=e=>{if(e.key==='Enter')send()};
+</script>
+</body>
+</html>
