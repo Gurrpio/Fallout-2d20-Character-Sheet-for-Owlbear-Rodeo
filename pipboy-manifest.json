@@ -1,13 +1,13 @@
 {
-  "name": "Fallout 2d20 Wrist Terminal",
-  "version": "0.2.0",
+  "name": "Fallout 2d20 Pip-Boy",
+  "version": "1.0.0",
   "manifest_version": 1,
   "action": {
-    "title": "Wrist Terminal",
+    "title": "Pip-Boy",
     "icon": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/pipboy-icon.svg",
     "popover": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/pipboy.html",
     "height": 640,
-    "width": 520
+    "width": 900
   },
-  "background_url": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/radio-bg.html"
+  "background_url": "/Fallout-2d20-Character-Sheet-for-Owlbear-Rodeo/pip-bg.html"
 }
