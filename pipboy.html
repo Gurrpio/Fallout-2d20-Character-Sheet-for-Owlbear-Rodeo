@@ -128,7 +128,7 @@ function list(name){
   return rows.map((r,i)=>`<div class="row">${cols.map((c,j)=>`<input data-l="${name}" data-i="${i}" data-j="${j}" placeholder="${c}" aria-label="${c}" value="${esc(r[j])}">`).join('')}<button data-del="${name}" data-i="${i}" aria-label="Remove row">×</button></div>`).join('')+`<button data-add="${name}">Add ${cols[0].toLowerCase()}</button>`;
 }
 
-const spend=(w,i)=>`<label>Ammo per attack<input type="number" min="0" data-l="wpn" data-i="${i}" data-j="10" value="${esc(w[10]??1)}"></label>`;
+const spend=(w,i)=>`<label>Shots this attack (max ${1+(parseInt(w[5])||0)})<input type="number" min="1" max="${1+(parseInt(w[5])||0)}" data-l="wpn" data-i="${i}" data-j="10" value="${esc(w[10]??1)}"></label>`;
 const stock=name=>(data.ammo||[]).find(r=>r[0]===name);
 function ammoPick(w,i){
   const names=(data.ammo||[]).map(r=>r[0]).filter(Boolean);
@@ -242,16 +242,18 @@ document.addEventListener('click',e=>{
     const w=data.wpn[d.hit];
     if(!w[1]){$('msg').textContent='Choose a skill for this weapon first.';return}
     let label=(w[0]||'Weapon')+' to hit';
+    w[11]=0;
     if(w[8]){
       const a=stock(w[8]);
       if(!a){$('msg').textContent='This ammo is not in your Ammo list. Choose it again on the weapon.';return}
-      const use=Math.max(parseInt(w[10]??1)||0,0),have=Number(a[1])||0;
+      const use=Math.max(parseInt(w[10]??1)||1,1),have=Number(a[1])||0,max=1+(parseInt(w[5])||0);
+      if(use>max){$('msg').textContent='Fire Rate allows at most '+max+' shot(s) with this weapon.';return}
       if(use>have){$('msg').textContent='Not enough '+w[8]+': you have '+have+'.';return}
-      a[1]=have-use;label+=` (spent ${use} ${w[8]}, ${a[1]} left)`;render();save();
+      a[1]=have-use;w[11]=use-1;label+=` (spent ${use} ${w[8]}, ${a[1]} left${use>1?', +'+(use-1)+' damage CD':''})`;render();save();
     }
     $('msg').textContent='';return skillRoll(w[1],label);
   }
-  if(d.dmg){const w=data.wpn[d.dmg], bonus=['Melee Weapons','Unarmed'].includes(w[1])?meleeBonus():0, c=Math.min((parseInt(w[2])||0)+bonus,30);if(!c){$('msg').textContent='Enter a damage number for this weapon first.';return}$('msg').textContent='';return roll('cd',(w[0]||'Weapon')+' damage',c)}
+  if(d.dmg){const w=data.wpn[d.dmg], bonus=['Melee Weapons','Unarmed'].includes(w[1])?meleeBonus():0, extra=Number(w[11])||0, c=Math.min((parseInt(w[2])||0)+bonus+extra,30);if(!c){$('msg').textContent='Enter a damage number for this weapon first.';return}$('msg').textContent='';w[11]=0;save();return roll('cd',(w[0]||'Weapon')+' damage'+(extra?' (+'+extra+' CD from extra shots)':''),c)}
   if(d.custom){const a=data.cattr||SPECIAL[0], k=data.cskill||SKILLS[0][0], rank=Number(data['sk_'+k])||0;return roll('d20',a+' + '+k,Math.min(Math.max(parseInt(data.pool)||2,1),5),{tn:(Number(data[a])||0)+rank,crit:data['tag_'+k]?rank:0})}
   if(d.assist){const a=data.cattr||SPECIAL[0],k=data.cskill||SKILLS[0][0],rank=Number(data['sk_'+k])||0;return roll('d20','Assist: '+a+' + '+k,1,{tn:(Number(data[a])||0)+rank,crit:data['tag_'+k]?rank:0})}
   if(d.cd)return roll('cd','Combat dice',Math.min(Math.max(parseInt(data.cd)||1,1),30));
