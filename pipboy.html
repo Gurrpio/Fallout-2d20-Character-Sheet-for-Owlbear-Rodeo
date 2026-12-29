@@ -54,6 +54,7 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 <div class="keys"><button class="knob" data-main="stats"><i data-main="stats"></i>STATS</button><button class="knob" data-main="items"><i data-main="items"></i>ITEMS</button><button class="knob" data-main="data"><i data-main="data"></i>DATA</button></div>
 <div class="rail right" aria-hidden="true"><div class="grip"></div></div>
 <div id="screen">
+<div id="clockline" style="text-align:right;border-bottom:1px solid var(--dim);margin-bottom:4px">--:--</div>
 <nav id="mains"><button data-main="stats">STATS</button><button data-main="items">ITEMS</button><button data-main="data">DATA</button></nav>
 <div id="content">
 <div id="stats"><div id="msg" role="status"></div><label><input type="checkbox" id="share" checked> Rolls to chat</label><div id="roll" role="status" hidden></div><main id="sheet"></main>
@@ -78,7 +79,10 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
     <div id="picker"></div>
     <div class="row"><button id="reveal"></button><button id="move">Move</button><button id="mdel">Delete marker</button></div>
   </div>
-</div><div id="radio">
+</div><div id="clock"><h2>In-game clock</h2><p>15 real minutes = 1 in-game hour.</p><p id="cstate"></p>
+<div id="gmclock" hidden><label>Set date and time<input type="datetime-local" id="cset"></label>
+<div class="row"><button id="capply">Set clock</button><button id="cpause">Start</button><button data-skip="1">+1 hour</button><button data-skip="8">+8 hours</button><button data-skip="24">+1 day</button></div></div></div>
+<div id="radio">
   <p id="rstat" role="status">Open this inside Owlbear Rodeo.</p>
   <div id="gmradio" hidden>
     <select id="track" aria-label="Track"></select>
@@ -311,14 +315,14 @@ open(0);
 <script>
 (()=>{
 const NAV={stats:{'Combat':['Combat'],'S.P.E.C.I.A.L.':['Character','S.P.E.C.I.A.L.','Health and stats','Notes'],'Skills':['Dice','Skills'],'Perks':['Perks and traits']},
-items:{Weapons:['Weapons'],Armor:['Armor and hit locations'],Ammo:['Ammo'],Inventory:['Inventory']},data:{Notes:'notes',Map:'map',Radio:'radio'}};
+items:{Weapons:['Weapons'],Armor:['Armor and hit locations'],Ammo:['Ammo'],Inventory:['Inventory']},data:{Notes:'notes',Map:'map',Radio:'radio',Clock:'clock'}};
 let main='stats';const last={stats:'Combat',items:'Weapons',data:'Notes'},css=document.createElement('style');document.head.append(css);
 function show(){
   const sub=last[main],data=main==='data';
   $('subs').innerHTML=Object.keys(NAV[main]).map(s=>`<button data-sub="${s}" aria-pressed="${s===sub}">${s}</button>`).join('');
   document.querySelectorAll('[data-main]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.main===main));
   $('stats').hidden=data;
-  ['notes','map','radio'].forEach(i=>$(i).hidden=!data||NAV.data[sub]!==i);
+  ['notes','map','radio','clock'].forEach(i=>$(i).hidden=!data||NAV.data[sub]!==i);
   $('charbackup').hidden=main!=='stats'||sub!=='S.P.E.C.I.A.L.';
   css.textContent=data?'':'#sheet>section{display:none}'+NAV[main][sub].map(s=>`#sheet>section[data-sec="${s}"]{display:block}`).join('');
 }
@@ -453,4 +457,36 @@ addEventListener('diceroll',async e=>{
 OBR.onReady(()=>{});
 </script>
 
+<script type="module">
+import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
+const KEY='com.gurrpio.pipboy/clock',SPEED=4;
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+let c=null,gm=false;
+const time=()=>c.base+(c.running?(Date.now()-c.at)*SPEED:0);
+function tick(){
+  if(!c){$('clockline').textContent='Clock not set';return}
+  const d=new Date(time()),two=n=>String(n).padStart(2,'0');
+  $('clockline').textContent=`${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}  ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}${c.running?'':' (paused)'}`;
+}
+function apply(md){
+  const v=md[KEY];c=v&&Number.isFinite(v.base)?v:null;
+  $('cstate').textContent=!c?'The GM has not set the clock yet.':c.running?'The clock is running.':'The clock is paused.';
+  $('cpause').textContent=c&&c.running?'Pause':'Start';
+  tick();
+}
+async function set(base,running){
+  if(!gm||!Number.isFinite(base))return;
+  const v={base,at:Date.now(),running};
+  await OBR.room.setMetadata({[KEY]:v});apply({[KEY]:v});
+}
+$('capply').onclick=()=>set(Date.parse($('cset').value+'Z'),c?c.running:false);
+$('cpause').onclick=()=>{if(c)set(time(),!c.running)};
+document.querySelectorAll('[data-skip]').forEach(b=>b.onclick=()=>{if(c)set(time()+b.dataset.skip*3600000,c.running)});
+setInterval(tick,1000);
+OBR.onReady(async()=>{
+  gm=(await OBR.player.getRole())==='GM';$('gmclock').hidden=!gm;
+  OBR.room.onMetadataChange(apply);
+  apply(await OBR.room.getMetadata());
+});
+</script>
 </body></html>
